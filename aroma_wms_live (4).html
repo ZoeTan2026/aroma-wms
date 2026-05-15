@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aroma WMS — Live Inventory</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Inter:wght@400;500;600;700&display=swap');
+:root{
+  --bg:#0c0d10;--bg2:#13151a;--bg3:#1a1d24;--bg4:#21242e;
+  --bdr:rgba(255,255,255,0.07);--bdr2:rgba(255,255,255,0.13);
+  --txt:#e2e4ea;--txt2:#7c8394;--txt3:#404557;
+  --blue:#4a90ff;--teal:#3ecf8e;--amber:#f5a623;--red:#e85d5d;--purple:#a78bfa;
+  --mono:'IBM Plex Mono',monospace;--sans:'Inter',system-ui,sans-serif;
+  --zA:#1a6fd4;--zB:#1a9e6e;--zC:#b87a0a;--zD:#c0396b;
+  --zAl:#dbeafe;--zBl:#d1fae5;--zCl:#fef3c7;--zDl:#fce7f3;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--txt);font-family:var(--sans);font-size:13px}
+
+/* ── TOPBAR ── */
+.topbar{height:56px;background:var(--bg2);border-bottom:1px solid var(--bdr);display:flex;align-items:center;padding:0 18px;gap:12px;position:sticky;top:0;z-index:100;flex-shrink:0}
+.logo{font-family:var(--mono);font-size:13px;font-weight:600;color:var(--blue);letter-spacing:.07em;white-space:nowrap}
+.sep{width:1px;height:22px;background:var(--bdr2);flex-shrink:0}
+/* Stats pill — clickable */
+.tstat{display:flex;flex-direction:column;align-items:center;padding:5px 14px;border-radius:7px;cursor:pointer;border:1px solid transparent;transition:all .15s;gap:1px}
+.tstat:hover{background:var(--bg3);border-color:var(--bdr2)}
+.tstat .slabel{font-size:9px;color:var(--txt3);font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em;white-space:nowrap}
+.tstat .sval{font-size:18px;font-weight:600;color:var(--txt);font-family:var(--mono);line-height:1}
+/* Stats popup */
+.stats-popup{position:absolute;top:62px;left:50%;transform:translateX(-50%);background:var(--bg2);border:1px solid var(--bdr2);border-radius:10px;padding:16px 20px;box-shadow:0 8px 32px rgba(0,0,0,.5);z-index:200;min-width:340px;display:none}
+.stats-popup.show{display:block}
+.sp-title{font-size:11px;font-weight:600;color:var(--txt2);font-family:var(--mono);text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px}
+.sp-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sp-cell{background:var(--bg3);border-radius:6px;padding:10px 12px}
+.sp-cell .spl{font-size:10px;color:var(--txt3);font-family:var(--mono);margin-bottom:3px}
+.sp-cell .spv{font-size:22px;font-weight:600;font-family:var(--mono);color:var(--txt)}
+.sp-cell .spu{font-size:10px;color:var(--txt3);margin-left:3px}
+.sp-close{position:absolute;top:10px;right:12px;background:none;border:none;color:var(--txt3);cursor:pointer;font-size:16px;padding:2px}
+.sp-divider{grid-column:1/-1;height:1px;background:var(--bdr);margin:4px 0}
+.tright{margin-left:auto;display:flex;gap:8px;align-items:center}
+.tabs{display:flex;gap:3px}
+.tab{padding:6px 16px;border-radius:6px;font-size:12px;font-weight:500;cursor:pointer;border:1px solid var(--bdr2);background:transparent;color:var(--txt2);transition:all .15s;font-family:var(--sans)}
+.tab:hover{color:var(--txt);border-color:var(--bdr3)}
+.tab.active{background:var(--blue);border-color:var(--blue);color:#fff}
+/* Import button */
+.import-btn{position:relative;overflow:hidden}
+.import-btn label{display:flex;align-items:center;gap:6px;padding:6px 14px;border-radius:6px;font-size:12px;font-weight:500;cursor:pointer;border:1px solid var(--teal);background:rgba(62,207,142,.1);color:var(--teal);transition:all .15s;font-family:var(--sans);white-space:nowrap}
+.import-btn label:hover{background:rgba(62,207,142,.2)}
+.import-btn input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}
+.import-dot{width:8px;height:8px;border-radius:50%;background:var(--teal);flex-shrink:0;animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.last-update{font-size:10px;color:var(--txt3);font-family:var(--mono);max-width:140px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ── SHELL ── */
+.shell{display:flex;flex-direction:column;height:100vh}
+.content{flex:1;overflow:hidden;position:relative}
+
+/* ── 3D VIEW ── */
+.view{position:absolute;inset:0;display:none;overflow:hidden}
+.view.active{display:flex;flex-direction:column}
+#view-3d.active{display:block}
+#c3d{width:100%;height:100%;display:block}
+.vsw{position:absolute;top:12px;left:12px;z-index:10;display:flex;gap:3px;background:var(--bg2);border:1px solid var(--bdr);border-radius:5px;padding:3px}
+.vswb{padding:6px 14px;border-radius:4px;font-size:12px;cursor:pointer;color:var(--txt2);border:none;background:transparent;font-family:var(--mono);transition:all .15s}
+.vswb.active{background:var(--blue);color:#fff}
+.legend3d{position:absolute;top:50px;left:12px;z-index:5;max-height:calc(100%-100px);overflow-y:auto}
+.legi{display:flex;align-items:center;gap:7px;margin-bottom:5px;font-size:12px;font-family:var(--mono);color:var(--txt2)}
+.legdot{width:11px;height:11px;border-radius:50%;flex-shrink:0}
+.tip3d{position:absolute;background:var(--bg2);border:1px solid var(--bdr2);border-radius:6px;padding:8px 11px;font-size:10px;font-family:var(--mono);pointer-events:none;display:none;z-index:50;min-width:200px;max-width:260px;box-shadow:0 6px 24px rgba(0,0,0,.6)}
+.tip3d .th{font-weight:600;margin-bottom:4px}
+.tip3d .tr{color:var(--txt2);line-height:1.9}
+.tip3d .tr b{color:var(--txt)}
+.hint3d{position:absolute;bottom:12px;right:14px;font-size:11px;color:var(--txt3);font-family:var(--mono);text-align:right;line-height:2;pointer-events:none}
+.stats3d{position:absolute;bottom:10px;left:12px;z-index:10;display:flex;gap:5px}
+.chip{background:rgba(19,21,26,.88);border:1px solid var(--bdr2);border-radius:5px;padding:6px 12px;font-family:var(--mono);font-size:11px;color:var(--txt2);backdrop-filter:blur(4px)}
+.chip b{color:var(--txt);font-size:14px;display:block}
+
+/* ── 2D VIEW ── */
+#c2d{width:100%;height:100%}
+
+/* ── WORKER GUIDE ── */
+#view-guide{padding:0;overflow:hidden;flex-direction:column}
+.guide-nav{display:flex;gap:6px;padding:12px 18px;background:var(--bg2);border-bottom:1px solid var(--bdr);flex-shrink:0;align-items:center}
+.gnav{padding:7px 16px;border-radius:5px;font-size:13px;font-weight:500;cursor:pointer;border:1px solid var(--bdr2);background:transparent;color:var(--txt2);transition:all .15s;font-family:var(--sans)}
+.gnav:hover{color:var(--txt)}
+.gnav.active{background:rgba(74,144,255,.15);border-color:var(--blue);color:var(--blue)}
+.print-btn{margin-left:auto;padding:7px 14px;border-radius:5px;font-size:13px;cursor:pointer;border:1px solid var(--bdr2);background:transparent;color:var(--txt2);font-family:var(--sans)}
+.print-btn:hover{color:var(--txt)}
+.gpage{flex:1;overflow-y:auto;padding:20px;display:none}
+.gpage.active{display:block}
+
+/* ── SKU LOOKUP ── */
+.searchbar{background:var(--bg2);border:1px solid var(--bdr2);border-radius:8px;padding:10px 14px;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+.searchbar input{flex:1;border:none;outline:none;font-size:15px;font-family:var(--sans);color:var(--txt);background:transparent}
+.searchbar input::placeholder{color:var(--txt3)}
+.rcount{font-size:10px;color:var(--txt3);font-family:var(--mono);white-space:nowrap}
+.lt{background:var(--bg2);border:1px solid var(--bdr);border-radius:8px;overflow:hidden}
+.lt-hd{display:grid;grid-template-columns:150px 1fr 90px 150px 80px 90px;padding:10px 16px;border-bottom:1px solid var(--bdr2);font-size:11px;font-weight:600;color:var(--txt3);text-transform:uppercase;letter-spacing:.06em;font-family:var(--mono)}
+.lt-row{display:grid;grid-template-columns:150px 1fr 90px 150px 80px 90px;padding:11px 16px;border-bottom:1px solid var(--bdr);align-items:center;cursor:pointer;transition:background .1s}
+.lt-row:hover{background:var(--bg3)}
+.lt-row:last-child{border-bottom:none}
+.lt-sku{font-family:var(--mono);font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px}
+.spip{width:11px;height:11px;border-radius:50%;flex-shrink:0}
+.lt-nm{font-size:12px;color:var(--txt2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:8px}
+.lt-qty{font-family:var(--mono);font-size:13px;font-weight:600}
+.lt-loc{display:flex;flex-wrap:wrap;gap:3px}
+.lchip{display:inline-flex;align-items:center;padding:4px 9px;border-radius:4px;font-family:var(--mono);font-size:12px;font-weight:700;cursor:pointer;transition:opacity .1s}
+.lchip:hover{opacity:.75}
+.lt-ctns{font-family:var(--mono);font-size:12px;color:var(--txt2)}
+.zbadge{padding:3px 10px;border-radius:4px;font-size:11px;font-weight:700;font-family:var(--mono)}
+
+/* ── FLOOR MAP ── */
+.fm-wrap{background:var(--bg2);border:1px solid var(--bdr);border-radius:8px;padding:16px;margin-bottom:16px}
+.fm-h{font-size:16px;font-weight:600;margin-bottom:4px}
+.fm-sub{font-size:13px;color:var(--txt2);margin-bottom:16px}
+.fm-grid{display:flex;flex-direction:column;gap:8px}
+.fm-row{display:flex;align-items:center;gap:8px}
+.fm-rlbl{font-size:12px;font-weight:700;color:var(--txt2);font-family:var(--mono);width:85px;text-align:right;flex-shrink:0;line-height:1.5}
+.fm-bays{display:flex;gap:8px;flex:1}
+.fm-bay{flex:1;border-radius:7px;overflow:hidden;border:1.5px solid transparent}
+.fm-bay-hd{padding:7px 10px;font-size:12px;font-weight:700;font-family:var(--mono);text-align:center}
+.fm-slots{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:4px}
+.fm-slot{border-radius:6px;padding:10px 10px;min-height:110px;cursor:pointer;transition:all .15s;position:relative}
+.fm-slot:hover{transform:scale(1.03);box-shadow:0 3px 12px rgba(0,0,0,.3)}
+.fm-sid{font-size:11px;font-family:var(--mono);font-weight:700;color:rgba(255,255,255,.45);margin-bottom:3px}
+.fm-pid{font-size:16px;font-family:var(--mono);font-weight:700;color:rgba(255,255,255,.9);margin-bottom:4px;line-height:1}
+.fm-bars{display:flex;height:7px;border-radius:3px;overflow:hidden;gap:1px;margin-bottom:5px}
+.fm-bar{height:100%;border-radius:1px}
+.fm-lbl{font-size:11px;font-family:var(--mono);font-weight:600;color:rgba(255,255,255,.8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:2px}
+.fm-pct{font-size:10px;color:rgba(255,255,255,.45);font-family:var(--mono);margin-top:3px}
+.fm-empty{background:rgba(255,255,255,.03);border:1px dashed rgba(255,255,255,.08)}
+.fm-aisle{background:rgba(255,255,255,.04);border-radius:5px;padding:10px;text-align:center;font-size:13px;font-weight:700;color:var(--txt3);font-family:var(--mono);letter-spacing:.1em;border:1px solid var(--bdr)}
+/* fm-legend removed */
+
+/* ── PALLET CARDS ── */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.pc{background:var(--bg2);border:1px solid var(--bdr);border-radius:8px;overflow:hidden;cursor:pointer;transition:box-shadow .15s}
+.pc:hover{box-shadow:0 4px 16px rgba(0,0,0,.3);border-color:var(--bdr2)}
+.pc-hd{padding:12px 14px;display:flex;align-items:center;gap:8px}
+.pc-num{font-family:var(--mono);font-size:20px;font-weight:700}
+.pc-loc{font-family:var(--mono);font-size:12px;padding:4px 9px;border-radius:4px;font-weight:700}
+.pc-mix{font-size:11px;padding:3px 8px;border-radius:4px;background:rgba(167,139,250,.12);color:var(--purple);font-family:var(--mono);font-weight:600;margin-left:auto}
+.pc-cuft{font-size:12px;color:var(--txt2);font-family:var(--mono)}
+.pc-body{padding:0 14px 12px}
+.pc-srow{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--bdr)}
+.pc-srow:last-child{border-bottom:none}
+.pc-dot{width:11px;height:11px;border-radius:50%;flex-shrink:0}
+.pc-sid{font-family:var(--mono);font-size:13px;font-weight:600;min-width:110px}
+.pc-snm{font-size:11px;color:var(--txt2);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc-sc{font-family:var(--mono);font-size:11px;color:var(--txt3);white-space:nowrap}
+.pc-bar{height:5px;display:flex;overflow:hidden}
+.pc-bseg{height:100%}
+
+/* ── MODAL ── */
+.modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:200;align-items:center;justify-content:center}
+.modal-bg.show{display:flex}
+.modal{background:var(--bg2);border:1px solid var(--bdr2);border-radius:10px;width:460px;max-height:80vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.modal-hd{padding:14px 18px;border-bottom:1px solid var(--bdr);display:flex;align-items:center;justify-content:space-between}
+.modal-ttl{font-size:14px;font-weight:600}
+.modal-x{background:none;border:none;font-size:18px;cursor:pointer;color:var(--txt2);padding:0 3px}
+.modal-bd{padding:14px 18px}
+.mrow{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--bdr)}
+.mrow:last-child{border-bottom:none}
+
+/* ── UPLOAD SPLASH ── */
+.splash{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:50}
+.splash-box{background:var(--bg2);border:2px dashed var(--bdr2);border-radius:14px;padding:48px 56px;text-align:center;max-width:480px;transition:all .2s}
+.splash-box.drag{border-color:var(--teal);background:rgba(62,207,142,.05)}
+.splash-icon{font-size:48px;margin-bottom:12px}
+.splash-title{font-size:18px;font-weight:600;margin-bottom:6px}
+.splash-sub{font-size:13px;color:var(--txt2);margin-bottom:20px;line-height:1.6}
+.splash-btn{display:inline-block;padding:10px 24px;border-radius:7px;font-size:13px;font-weight:500;cursor:pointer;border:1px solid var(--teal);background:rgba(62,207,142,.12);color:var(--teal);font-family:var(--sans);transition:all .15s}
+.splash-btn:hover{background:rgba(62,207,142,.22)}
+.splash-btn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.splash-note{font-size:10px;color:var(--txt3);font-family:var(--mono)}
+
+/* ── LOADING ── */
+.loading{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:var(--bg);z-index:80;gap:12px}
+.loading.show{display:flex}
+.loading-spinner{width:36px;height:36px;border:3px solid var(--bdr2);border-top-color:var(--blue);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-msg{font-size:12px;font-family:var(--mono);color:var(--txt2)}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar{width:3px;height:3px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--bdr2);border-radius:2px}
+
+/* ── PRINT ── */
+@media print{
+  .topbar,.guide-nav,.vsw,.legend3d,.tip3d,.hint3d,.stats3d,.splash,.loading{display:none!important}
+  #view-guide{display:flex!important}
+  .gpage{display:block!important}
+  body,html{height:auto;overflow:visible;background:#fff;color:#000}
+  .content{overflow:visible;position:static}
+  .fm-wrap,.lt,.pc{box-shadow:none;border:1px solid #ccc}
+  .cards{grid-template-columns:repeat(3,1fr)}
+  .pc{page-break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="logo">AROMA · WMS</div>
+  <div class="sep"></div>
+  <div class="tstat" onclick="toggleStatsPopup()" title="Click for details">
+    <div class="slabel">Units</div><div class="sval" id="s-u">—</div>
+  </div>
+  <div class="tstat" onclick="toggleStatsPopup()" title="Click for details">
+    <div class="slabel">Pallets</div><div class="sval" id="s-p">—</div>
+  </div>
+  <div class="tstat" onclick="toggleStatsPopup()" title="Click for details">
+    <div class="slabel">SKUs</div><div class="sval" id="s-s">—</div>
+  </div>
+  <div class="tstat" onclick="toggleStatsPopup()" title="Click for details">
+    <div class="slabel">Mixed</div><div class="sval" id="s-m">—</div>
+  </div>
+  <!-- Stats popup -->
+  <div class="stats-popup" id="stats-popup">
+    <button class="sp-close" onclick="toggleStatsPopup()">×</button>
+    <div class="sp-title">Inventory Summary</div>
+    <div class="sp-grid" id="sp-grid">
+      <div class="sp-cell"><div class="spl">Total Units On Hand</div><div class="spv" id="sp-u">—</div></div>
+      <div class="sp-cell"><div class="spl">Total Pallets Used</div><div class="spv" id="sp-p">—</div></div>
+      <div class="sp-cell"><div class="spl">Unique SKUs</div><div class="spv" id="sp-s">—</div></div>
+      <div class="sp-cell"><div class="spl">Mixed Pallets</div><div class="spv" id="sp-m">—</div></div>
+      <div class="sp-divider"></div>
+      <div class="sp-cell"><div class="spl">Slot Utilization</div><div class="spv" id="sp-cap">—<span class="spu">/ 40</span></div></div>
+      <div class="sp-cell"><div class="spl">Capacity %</div><div class="spv" id="sp-pct">—<span class="spu">%</span></div></div>
+      <div class="sp-cell"><div class="spl">Zone A (High Turn)</div><div class="spv" id="sp-za">—<span class="spu">pal</span></div></div>
+      <div class="sp-cell"><div class="spl">Zone B (Mid Turn)</div><div class="spv" id="sp-zb">—<span class="spu">pal</span></div></div>
+      <div class="sp-cell"><div class="spl">Zone C (Low Turn)</div><div class="spv" id="sp-zc">—<span class="spu">pal</span></div></div>
+      <div class="sp-cell"><div class="spl">Zone D (Heavy)</div><div class="spv" id="sp-zd">—<span class="spu">pal</span></div></div>
+    </div>
+  </div>
+  <div class="sep"></div>
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('3d',this)">3D View</button>
+    <button class="tab" onclick="switchTab('guide',this)">Worker Guide</button>
+  </div>
+  <div class="tright">
+    <div class="last-update" id="last-update"></div>
+    <div class="import-btn">
+      <label title="Upload new weekly inventory Excel">
+        <div class="import-dot"></div>
+        Import Weekly Excel
+        <input type="file" accept=".xlsx,.xls,.csv" onchange="handleImport(this)">
+      </label>
+    </div>
+  </div>
+</div>
+
+<!-- CONTENT -->
+<div class="content">
+
+  <!-- 3D VIEW -->
+  <div class="view active" id="view-3d">
+    <div class="vsw">
+      <button class="vswb active" onclick="switch3D('3d',this)">3D</button>
+      <button class="vswb" onclick="switch3D('2d',this)">Top</button>
+    </div>
+    <div class="legend3d" id="leg3d"></div>
+    <div class="hint3d">Drag · Scroll · Right-drag pan</div>
+    <canvas id="c3d"></canvas>
+    <canvas id="c2d" style="display:none;position:absolute;inset:0;width:100%;height:100%"></canvas>
+    <div class="tip3d" id="tip3d"></div>
+    <div class="stats3d">
+      <div class="chip"><b id="ov-p">—</b>pallets</div>
+      <div class="chip"><b id="ov-u">—</b>units</div>
+      <div class="chip"><b id="ov-m">—</b>mixed</div>
+    </div>
+  </div>
+
+  <!-- WORKER GUIDE -->
+  <div class="view" id="view-guide">
+    <div class="guide-nav">
+      <button class="gnav active" onclick="showGPage('lookup',this)">🔍 SKU Lookup</button>
+      <button class="gnav" onclick="showGPage('map',this)">🗺 Floor Map</button>
+      <button class="gnav" onclick="showGPage('cards',this)">📦 Pallet Cards</button>
+      <button class="print-btn" onclick="window.print()">🖨 Print</button>
+    </div>
+    <div class="gpage active" id="gp-lookup">
+      <div class="searchbar">
+        <span style="font-size:16px;color:var(--txt3)">⌕</span>
+        <input id="srch-sku" placeholder="Type SKU or product name to find location…" oninput="filterLookup()">
+        <span class="rcount" id="rc-sku"></span>
+      </div>
+      <div class="lt">
+        <div class="lt-hd"><div>SKU</div><div>Product Name</div><div>On Hand</div><div>Pallet / Location</div><div>Cartons</div><div>Zone</div></div>
+        <div id="lt-body"></div>
+      </div>
+    </div>
+    <div class="gpage" id="gp-map">
+      <div class="fm-wrap">
+        <div class="fm-h">Warehouse Floor Plan</div>
+        <div class="fm-sub">US Standard 40"×48" · 54 CUFT/pallet · Mix pallet enabled · Click any slot for details</div>
+        <div class="fm-grid" id="fmgrid"></div>
+      </div>
+    </div>
+    <div class="gpage" id="gp-cards">
+      <div class="searchbar">
+        <span style="font-size:16px;color:var(--txt3)">⌕</span>
+        <input id="srch-pal" placeholder="Search pallet by SKU or slot ID…" oninput="filterCards()">
+        <span class="rcount" id="rc-pal"></span>
+      </div>
+      <div class="cards" id="pcard-grid"></div>
+    </div>
+  </div>
+
+  <!-- SPLASH (shown when no data) -->
+  <div class="splash" id="splash">
+    <div class="splash-box" id="splash-box">
+      <div class="splash-icon">📦</div>
+      <div class="splash-title">Aroma Warehouse Management System</div>
+      <div class="splash-sub">Upload your weekly inventory Excel to generate<br>3D layout, floor map, and worker guide automatically.</div>
+      <label class="splash-btn" style="position:relative">
+        Upload Excel File
+        <input type="file" accept=".xlsx,.xls,.csv" onchange="handleImport(this)" style="position:absolute;inset:0;opacity:0;cursor:pointer">
+      </label>
+      <div class="splash-note" style="margin-top:12px">Supports: .xlsx · .xls · .csv &nbsp;·&nbsp; Same format as 920086ee_filled.xlsx</div>
+      <div class="splash-note" style="margin-top:4px">Columns: SKU · Name · OnHand · L · W · H · Ti · Hi · TotalCTN · CUFT · CasePack</div>
+    </div>
+  </div>
+
+  <!-- LOADING -->
+  <div class="loading" id="loading">
+    <div class="loading-spinner"></div>
+    <div class="loading-msg" id="loading-msg">Processing inventory…</div>
+  </div>
+
+</div><!-- /content -->
+</div><!-- /shell -->
+
+<!-- MODAL -->
+<div class="modal-bg" id="modal-bg" onclick="closeMod(event)">
+  <div class="modal">
+    <div class="modal-hd"><div class="modal-ttl" id="mtitle"></div><button class="modal-x" onclick="closeMod()">×</button></div>
+    <div class="modal-bd" id="mbody"></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ════════════════════════════════════════════════════════════
+// CONSTANTS
+// ════════════════════════════════════════════════════════════
+const PW=40*0.0254, PD=48*0.0254, MAX_H=165*0.0254;
+const N_BAYS=5, BPBX=2, BPBZ=2, TOTAL_SLOTS=40;
+const BAY_GAP=0.20, ROW_AISLE=2.44, WALL_M=0.30;
+const BAY_W=BPBX*PW, BAY_D=BPBZ*PD;
+const WH_W=WALL_M*2+N_BAYS*BAY_W+(N_BAYS-1)*BAY_GAP;
+const WH_D=WALL_M*2+2*BAY_D+ROW_AISLE;
+const WH_H=MAX_H+0.6;
+const PALLET_CUFT=54.0;
+
+const PAL=['#4a90ff','#3ecf8e','#f5a623','#e85d9a','#a78bfa','#fb923c','#34d399','#60a5fa',
+           '#f472b6','#fbbf24','#38bdf8','#a3e635','#e879f9','#67e8f9','#fdba74','#86efac',
+           '#c4b5fd','#fca5a5','#d9f99d','#a5f3fc','#818cf8','#fb7185','#4ade80','#facc15','#2dd4bf'];
+
+const ZCSS={A:'#1a6fd4',B:'#1a9e6e',C:'#b87a0a',D:'#c0396b'};
+const ZBGD={A:'rgba(26,111,212,.18)',B:'rgba(26,158,110,.18)',C:'rgba(184,122,10,.18)',D:'rgba(192,57,107,.18)'};
+const ZBGL={A:'#dbeafe',B:'#d1fae5',C:'#fef3c7',D:'#fce7f3'};
+const ZTHR={A:0x4a90ff,B:0x3ecf8e,C:0xf5a623,D:0xe85d9a};
+
+// ════════════════════════════════════════════════════════════
+// STATE
+// ════════════════════════════════════════════════════════════
+let APP={inv:[],pallets:[],palSlot:{},skuLoc:{},skuColor:{},skuInfo:{},placed:[]};
+let hasData=false;
+
+// ════════════════════════════════════════════════════════════
+// IMPORT PIPELINE
+// ════════════════════════════════════════════════════════════
+function handleImport(input){
+  const file=input.files[0]; if(!file) return;
+  showLoading('Reading file…');
+  const reader=new FileReader();
+  const isCSV=file.name.toLowerCase().endsWith('.csv');
+  reader.onload=e=>{
+    try{
+      showLoading('Parsing spreadsheet…');
+      let rows;
+      if(isCSV){
+        rows=e.target.result.split('\n').map(l=>l.split(/[,\t]/).map(c=>c.trim().replace(/^"|"$/g,'')));
+      } else {
+        const wb=XLSX.read(e.target.result,{type:'array'});
+        const ws=wb.Sheets[wb.SheetNames[0]];
+        rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
+      }
+      setTimeout(()=>processRows(rows,file.name),50);
+    }catch(err){ hideLoading(); alert('Error reading file: '+err.message); }
+  };
+  if(isCSV) reader.readAsText(file,'UTF-8');
+  else reader.readAsArrayBuffer(file);
+  input.value='';
+}
+
+function parseNum(v){
+  if(v===null||v===undefined||v==='') return null;
+  if(typeof v==='number') return v;
+  const s=String(v).trim();
+  if(s.startsWith('=')){try{return eval(s.slice(1));}catch{return null;}}
+  const n=parseFloat(s.replace(/[^0-9.\-]/g,''));
+  return isNaN(n)?null:n;
+}
+function parseIntV(v){const n=parseNum(v);return n===null?null:Math.round(n);}
+
+function processRows(rows,filename){
+  try{
+    showLoading('Processing inventory rows…');
+
+    // Find header row — look for 'SKU' in col A
+    let dataStart=2;
+    for(let i=0;i<Math.min(6,rows.length);i++){
+      const cell=String(rows[i][0]||'').toLowerCase().trim();
+      if(cell==='sku'||cell.includes('item')||cell.includes('model')){
+        dataStart=i+1; break;
+      }
+    }
+
+    const inv=[];
+    for(let i=dataStart;i<rows.length;i++){
+      const r=rows[i];
+      if(!r||r.length<3) continue;
+      const sku=String(r[0]||'').trim(); if(!sku||sku.length<2) continue;
+      const name=String(r[1]||'').trim();
+      const onhand=parseIntV(r[2])||0; if(onhand<=0) continue;
+      const l=parseNum(r[3]), w=parseNum(r[4]), h=parseNum(r[5]);
+      const ti=parseIntV(r[6]), hi=parseIntV(r[7]);
+      let tctn=parseIntV(r[8]); if(!tctn&&ti&&hi) tctn=ti*hi;
+      const cuft=parseNum(r[9]);
+      const cp=parseIntV(r[10])||1;
+      if(l>0&&w>0&&h>0&&ti>0&&hi>0){
+        inv.push({sku,name:(name||sku).slice(0,50),onhand,l,w,h,ti,hi,
+                  tctn:tctn||ti*hi,cuft,cp,pallets_needed:Math.ceil(onhand/cp)});
+      }
+    }
+
+    if(inv.length===0){
+      hideLoading();
+      alert('No valid rows found.\n\nChecked from row '+(dataStart+1)+' of your file.\nNeeds: OnHand > 0, L/W/H > 0, Ti > 0, Hi > 0.\n\nCheck that your file matches the expected column order:\nA=SKU  B=Name  C=OnHand  D=L  E=W  F=H  G=Ti  H=Hi  I=TotalCTN  J=CUFT  K=CasePack');
+      return;
+    }
+
+    showLoading(`Found ${inv.length} valid rows — packing pallets…`);
+    setTimeout(()=>buildPallets(inv,filename),60);
+  }catch(err){
+    hideLoading();
+    alert('Error processing file: '+err.message+'\n\nPlease check the file format and try again.');
+    console.error('processRows error:',err);
+  }
+}
+
+function buildPallets(inv,filename){
+  try{
+    // Assign colours
+    const skuColor={};
+    let ci=0;
+    inv.forEach(r=>{if(!(r.sku in skuColor))skuColor[r.sku]=PAL[ci++%PAL.length];});
+    inv.forEach(r=>r.color=skuColor[r.sku]);
+
+    // Zone per SKU
+    function skuZone(r){
+      if(r.cuft&&r.cuft>60) return 'D';
+      const ratio=r.onhand/(r.tctn||1);
+      return ratio>=2?'A':ratio>=0.5?'B':'C';
+    }
+    inv.forEach(r=>r.zone=skuZone(r));
+
+    // Build carton queue sorted by zone priority
+    const ZORD={D:0,A:1,B:2,C:3};
+    const sorted=[...inv].sort((a,b)=>ZORD[a.zone]-ZORD[b.zone]);
+
+    const cartons=[];
+    sorted.forEach(r=>{
+      const ctns=Math.ceil(r.onhand/r.cp);
+      const cpc=(r.cuft&&r.tctn)?(r.cuft/r.tctn):(PALLET_CUFT/(r.tctn||20));
+      for(let i=0;i<ctns;i++) cartons.push({sku:r.sku,name:r.name,cuft:cpc});
+    });
+
+    // Bin-pack into 54 CUFT pallets
+    const pallets=[];
+    let cur={cartons:[],cuft_used:0};
+    cartons.forEach(c=>{
+      if(cur.cuft_used+c.cuft>PALLET_CUFT*1.01&&cur.cartons.length){
+        pallets.push(cur); cur={cartons:[],cuft_used:0};
+      }
+      cur.cartons.push(c); cur.cuft_used+=c.cuft;
+    });
+    if(cur.cartons.length) pallets.push(cur);
+
+    // Summarise pallets into items map
+    const palletsSumm=pallets.map((p,i)=>{
+      const skuMap={};
+      p.cartons.forEach(c=>{
+        if(!skuMap[c.sku]) skuMap[c.sku]={sku:c.sku,name:c.name,ctns:0,cuft:0};
+        skuMap[c.sku].ctns++; skuMap[c.sku].cuft+=c.cuft;
+      });
+      const items=Object.values(skuMap).map(v=>({...v,cuft:Math.round(v.cuft*100)/100}));
+      return {id:i+1,cuft_used:Math.round(p.cuft_used*100)/100,items};
+    });
+
+    showLoading('Assigning warehouse locations…');
+    setTimeout(()=>assignSlots(inv,palletsSumm,skuColor,filename),60);
+  }catch(err){
+    hideLoading();
+    alert('Error packing pallets: '+err.message);
+    console.error('buildPallets error:',err);
+  }
+}
+
+function bayZone(row,bay){
+  if(row===1&&bay<=1) return 'A';
+  if(row===1&&bay>=2) return 'B';
+  return 'C';
+}
+
+function assignSlots(inv,pallets,skuColor,filename){
+  try{
+    const ZORD={D:0,A:1,B:2,C:3};
+    function palZone(p){
+      const zones=p.items.map(it=>{const r=inv.find(x=>x.sku===it.sku);return r?r.zone:'C';});
+      return zones.sort((a,b)=>ZORD[a]-ZORD[b])[0]||'C';
+    }
+    const sortedPallets=[...pallets].sort((a,b)=>ZORD[palZone(a)]-ZORD[palZone(b)]);
+
+    const allSlots=[];
+    for(let row=1;row>=0;row--)
+      for(let bay=0;bay<N_BAYS;bay++)
+        for(let pz=0;pz<BPBZ;pz++)
+          for(let px=0;px<BPBX;px++){
+            const rc=row===1?'F':'B';
+            allSlots.push({row,bay,px,pz,zid:bayZone(row,bay),slotId:`${rc}${bay+1}-${px*2+pz+1}`});
+          }
+
+    const palSlot={}, placed=[];
+    sortedPallets.forEach((pal,si)=>{
+      if(si>=TOTAL_SLOTS) return;
+      const slot=allSlots[si];
+      palSlot[pal.id]={bay:slot.bay+1,row:slot.row===1?'Front':'Back',
+                       px:slot.px,pz:slot.pz,zone:slot.zid,slotId:slot.slotId};
+      const wx=WALL_M+slot.bay*(BAY_W+BAY_GAP)+slot.px*PW;
+      const wz=(slot.row===1?WALL_M:WALL_M+BAY_D+ROW_AISLE)+slot.pz*PD;
+      let maxH=0;
+      pal.items.forEach(it=>{
+        const r=inv.find(x=>x.sku===it.sku);
+        if(r){const h=r.hi*r.h*0.0254;if(h>maxH)maxH=h;}
+      });
+      placed.push({pal,slot,wx,wz,h:Math.min(Math.max(maxH,0.1),MAX_H),zone:slot.zid});
+    });
+
+    const skuLoc={};
+    pallets.forEach(p=>{
+      const sl=palSlot[p.id]; if(!sl) return;
+      p.items.forEach(it=>{
+        if(!skuLoc[it.sku]) skuLoc[it.sku]=[];
+        skuLoc[it.sku].push({pallet_id:p.id,slot:sl.slotId,bay:sl.bay,row:sl.row,zone:sl.zone,ctns:it.ctns,cuft:it.cuft});
+      });
+    });
+
+    const skuInfo={};
+    inv.forEach(r=>{
+      if(!skuInfo[r.sku]) skuInfo[r.sku]={name:r.name,onhand:0};
+      skuInfo[r.sku].onhand+=r.onhand;
+    });
+
+    APP={inv,pallets,palSlot,skuLoc,skuColor,skuInfo,placed,allSlots};
+    hasData=true;
+    showLoading('Rendering 3D scene…');
+    setTimeout(()=>finishLoad(filename),80);
+  }catch(err){
+    hideLoading();
+    alert('Error assigning locations: '+err.message);
+    console.error('assignSlots error:',err);
+  }
+}
+
+function finishLoad(filename){
+  try{
+    updateTopStats();
+    buildLookupTable();
+    buildPalletCards();
+  }catch(e){console.warn('Stats/table build error:',e);}
+  try{
+    if(cur3D==='3d') init3D(); else render2D();
+  }catch(e){
+    console.warn('3D render error:',e);
+    // 3D failed but still show the guide — don't block
+  }
+  hideSplash();
+  hideLoading();
+  const now=new Date();
+  const hhmm=now.getHours().toString().padStart(2,'0')+':'+now.getMinutes().toString().padStart(2,'0');
+  document.getElementById('last-update').textContent=
+    `Updated: ${now.toLocaleDateString()} ${hhmm} · ${filename||''}`;
+}
+
+function updateTopStats(){
+  const {inv,pallets,placed,palSlot}=APP;
+  const tu=inv.reduce((a,c)=>a+c.onhand,0);
+  const tp=pallets.length;
+  const ts=new Set(inv.map(r=>r.sku)).size;
+  const tm=pallets.filter(p=>p.items.length>1).length;
+  const usedSlots=Math.min(tp,40);
+  const pct=Math.round(usedSlots/40*100);
+  // Zone counts
+  const zc={A:0,B:0,C:0,D:0};
+  Object.values(palSlot).forEach(sl=>{if(zc[sl.zone]!==undefined)zc[sl.zone]++;});
+  // Topbar small stats
+  document.getElementById('s-u').textContent=tu.toLocaleString();
+  document.getElementById('s-p').textContent=tp;
+  document.getElementById('s-s').textContent=ts;
+  document.getElementById('s-m').textContent=tm;
+  // Popup stats
+  document.getElementById('sp-u').innerHTML=tu.toLocaleString()+'<span class="spu">units</span>';
+  document.getElementById('sp-p').innerHTML=tp+'<span class="spu">pallets</span>';
+  document.getElementById('sp-s').innerHTML=ts+'<span class="spu">SKUs</span>';
+  document.getElementById('sp-m').innerHTML=tm+'<span class="spu">pallets</span>';
+  document.getElementById('sp-cap').innerHTML=usedSlots+'<span class="spu">/ 40</span>';
+  document.getElementById('sp-pct').innerHTML=pct+'<span class="spu">%</span>';
+  document.getElementById('sp-za').innerHTML=zc.A+'<span class="spu">pal</span>';
+  document.getElementById('sp-zb').innerHTML=zc.B+'<span class="spu">pal</span>';
+  document.getElementById('sp-zc').innerHTML=zc.C+'<span class="spu">pal</span>';
+  document.getElementById('sp-zd').innerHTML=zc.D+'<span class="spu">pal</span>';
+  // Bottom overlay
+  document.getElementById('ov-p').textContent=tp;
+  document.getElementById('ov-u').textContent=tu.toLocaleString();
+  document.getElementById('ov-m').textContent=tm;
+}
+
+function toggleStatsPopup(){
+  const p=document.getElementById('stats-popup');
+  p.classList.toggle('show');
+}
+// Close popup when clicking outside
+document.addEventListener('click',e=>{
+  const popup=document.getElementById('stats-popup');
+  if(popup&&popup.classList.contains('show')){
+    if(!popup.contains(e.target)&&!e.target.closest('.tstat')){
+      popup.classList.remove('show');
+    }
+  }
+});
+
+// ════════════════════════════════════════════════════════════
+// TAB / VIEW SWITCHING
+// ════════════════════════════════════════════════════════════
+function switchTab(id,btn){
+  document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  const v3=document.getElementById('view-3d');
+  const vg=document.getElementById('view-guide');
+  v3.classList.toggle('active',id==='3d');
+  vg.classList.toggle('active',id==='guide');
+  if(id==='guide'&&hasData){
+    const active=document.querySelector('.gpage.active');
+    if(active?.id==='gp-map') buildFloorMap();
+    else if(active?.id==='gp-cards') buildPalletCards();
+  }
+}
+let cur3D='3d';
+function switch3D(v,btn){
+  cur3D=v;
+  document.querySelectorAll('.vswb').forEach(b=>b.classList.remove('active'));btn.classList.add('active');
+  document.getElementById('c3d').style.display=v==='3d'?'block':'none';
+  document.getElementById('c2d').style.display=v==='2d'?'block':'none';
+  if(v==='2d'&&hasData) render2D();
+}
+function showGPage(id,btn){
+  document.querySelectorAll('.gnav').forEach(b=>b.classList.remove('active'));btn.classList.add('active');
+  document.querySelectorAll('.gpage').forEach(p=>p.classList.remove('active'));
+  document.getElementById('gp-'+id).classList.add('active');
+  if(id==='map') buildFloorMap();
+  if(id==='cards') buildPalletCards();
+}
+
+// ════════════════════════════════════════════════════════════
+// 3D RENDERER
+// ════════════════════════════════════════════════════════════
+let renderer,scene,camera,animId,raycaster,mouse3;
+let theta=0.55,phi=0.9,orR=20,panX=0,panY=2.5;
+let dragging=false,rDrag=false,lmx=0,lmy=0;
+let pMeshes=[];
+
+function init3D(){
+  const canvas=document.getElementById('c3d');
+  if(renderer){try{renderer.dispose();}catch(e){} cancelAnimationFrame(animId);}
+  pMeshes=[];
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x0c0d10);
+  scene.fog=new THREE.Fog(0x0c0d10,35,90);
+
+  const W=canvas.parentElement.offsetWidth||800;
+  const H=canvas.parentElement.offsetHeight||600;
+  renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+  renderer.setSize(W,H); renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+
+  camera=new THREE.PerspectiveCamera(45,W/H,0.05,300);
+  orR=Math.max(WH_W,WH_D)*1.5; updateCam();
+
+  scene.add(new THREE.AmbientLight(0xffffff,0.52));
+  const sun=new THREE.DirectionalLight(0xffffff,0.88);
+  sun.position.set(WH_W*.8,WH_H*2.5,-WH_D*.4); sun.castShadow=true;
+  sun.shadow.mapSize.set(2048,2048);
+  sun.shadow.camera.left=-30;sun.shadow.camera.right=30;sun.shadow.camera.top=30;sun.shadow.camera.bottom=-30;
+  scene.add(sun);
+  scene.add(Object.assign(new THREE.DirectionalLight(0x203070,.28),{position:new THREE.Vector3(-WH_W,WH_H,WH_D)}));
+
+  // Floor
+  const flr=new THREE.Mesh(new THREE.PlaneGeometry(WH_W,WH_D),new THREE.MeshLambertMaterial({color:0x111316}));
+  flr.rotation.x=-Math.PI/2; flr.position.set(WH_W/2,0,WH_D/2); flr.receiveShadow=true; scene.add(flr);
+  const grid=new THREE.GridHelper(Math.max(WH_W,WH_D)*3,Math.ceil(Math.max(WH_W,WH_D)*3/PW),0x181b22,0x14171e);
+  grid.position.set(WH_W/2,.001,WH_D/2); scene.add(grid);
+
+  // Walls
+  const wm=new THREE.LineBasicMaterial({color:0x21242e});
+  const C=[[0,0],[WH_W,0],[WH_W,WH_D],[0,WH_D],[0,0]];
+  scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(C.map(([x,z])=>new THREE.Vector3(x,0,z))),wm));
+  scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(C.map(([x,z])=>new THREE.Vector3(x,WH_H,z))),wm));
+  C.slice(0,4).forEach(([x,z])=>scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x,0,z),new THREE.Vector3(x,WH_H,z)]),wm)));
+
+  // Aisle + stripes
+  const aZ0=WALL_M+BAY_D, aZ1=aZ0+ROW_AISLE;
+  const aisle=new THREE.Mesh(new THREE.PlaneGeometry(WH_W,ROW_AISLE),new THREE.MeshLambertMaterial({color:0x161921,side:THREE.DoubleSide}));
+  aisle.rotation.x=-Math.PI/2; aisle.position.set(WH_W/2,.003,(aZ0+aZ1)/2); scene.add(aisle);
+  const ym=new THREE.MeshBasicMaterial({color:0xd4a017,transparent:true,opacity:.4,side:THREE.DoubleSide});
+  [aZ0+.05,aZ1-.1].forEach(z=>{const s=new THREE.Mesh(new THREE.PlaneGeometry(WH_W,.1),ym);s.rotation.x=-Math.PI/2;s.position.set(WH_W/2,.005,z);scene.add(s);});
+
+  // Columns + bay dividers
+  const cm=new THREE.MeshLambertMaterial({color:0x252830});
+  for(let b=1;b<N_BAYS;b++){
+    const bx=WALL_M+b*(BAY_W+BAY_GAP)-BAY_GAP/2;
+    [WALL_M+BAY_D/2,WALL_M+BAY_D+ROW_AISLE+BAY_D/2].forEach(z=>{const col=new THREE.Mesh(new THREE.BoxGeometry(.08,WH_H*.85,.08),cm);col.position.set(bx,WH_H*.425,z);scene.add(col);});
+    scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(bx,.003,WALL_M),new THREE.Vector3(bx,.003,WH_D-WALL_M)]),new THREE.LineBasicMaterial({color:0x1e2230})));
+  }
+
+  // Zone tints
+  for(let row=0;row<2;row++) for(let bay=0;bay<N_BAYS;bay++){
+    const zid=bayZone(row,bay);
+    const xb=WALL_M+bay*(BAY_W+BAY_GAP); const zBase=row===1?WALL_M:WALL_M+BAY_D+ROW_AISLE;
+    const zm=new THREE.Mesh(new THREE.PlaneGeometry(BAY_W-.04,BAY_D-.04),new THREE.MeshBasicMaterial({color:ZTHR[zid],transparent:true,opacity:.045,side:THREE.DoubleSide}));
+    zm.rotation.x=-Math.PI/2; zm.position.set(xb+BAY_W/2,.002,zBase+BAY_D/2); scene.add(zm);
+  }
+
+  // Ghost slots
+  const gm=new THREE.LineBasicMaterial({color:0x1e2230,transparent:true,opacity:.7});
+  APP.allSlots.forEach(slot=>{
+    const wx=WALL_M+slot.bay*(BAY_W+BAY_GAP)+slot.px*PW;
+    const wz=(slot.row===1?WALL_M:WALL_M+BAY_D+ROW_AISLE)+slot.pz*PD;
+    const ls=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(PW*.96,.006,PD*.96)),gm);
+    ls.position.set(wx+PW/2,.003,wz+PD/2); scene.add(ls);
+  });
+
+  // Max height ceiling
+  const ceilM=new THREE.MeshBasicMaterial({color:0xe85d5d,transparent:true,opacity:.025,side:THREE.DoubleSide});
+  const ceil=new THREE.Mesh(new THREE.PlaneGeometry(WH_W,WH_D),ceilM);
+  ceil.rotation.x=-Math.PI/2; ceil.position.set(WH_W/2,MAX_H,WH_D/2); scene.add(ceil);
+
+  // Pallets
+  const deckM=new THREE.MeshLambertMaterial({color:0x7a5a18});
+  const runnerM=new THREE.MeshLambertMaterial({color:0x6b4e12});
+
+  APP.placed.forEach((p,pi)=>{
+    const cx=p.wx+PW/2, cz=p.wz+PD/2;
+    const deck=new THREE.Mesh(new THREE.BoxGeometry(PW*.97,.036,PD*.97),deckM.clone());
+    deck.position.set(cx,.018,cz); deck.receiveShadow=true; scene.add(deck);
+    [-0.37,0,0.37].forEach(zo=>{
+      const r=new THREE.Mesh(new THREE.BoxGeometry(PW*.94,.1,PD*.11),runnerM.clone());
+      r.position.set(cx,.05,cz+zo*(PD*.84)); r.receiveShadow=true; scene.add(r);
+    });
+
+    const cH=Math.max(.08,p.h);
+    const items=p.pal.items, isMix=items.length>1;
+
+    if(!isMix){
+      const r=APP.inv.find(x=>x.sku===items[0].sku);
+      const col=new THREE.Color(r?r.color:'#888');
+      const geo=new THREE.BoxGeometry(PW*.91,cH,PD*.91);
+      const mesh=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:col}));
+      mesh.position.set(cx,.11+cH/2,cz); mesh.castShadow=true; mesh.receiveShadow=true;
+      mesh.userData={pi,skus:[items[0].sku],items};
+      scene.add(mesh); pMeshes.push(mesh);
+      const el=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:col.clone().addScalar(.1),transparent:true,opacity:.4}));
+      el.position.copy(mesh.position); scene.add(el);
+    } else {
+      const nI=items.length, bandD=PD*.91/nI;
+      items.forEach((it,ii)=>{
+        const r=APP.inv.find(x=>x.sku===it.sku);
+        const col=new THREE.Color(r?r.color:'#888');
+        const geo=new THREE.BoxGeometry(PW*.91,cH,bandD-.01);
+        const mesh=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:col}));
+        mesh.position.set(cx,.11+cH/2,cz-PD*.91/2+bandD*(ii+.5));
+        mesh.castShadow=true; mesh.receiveShadow=true;
+        mesh.userData={pi,skus:items.map(x=>x.sku),items,primarySku:it.sku};
+        scene.add(mesh); pMeshes.push(mesh);
+      });
+      const borderEl=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(PW*.93,cH+.01,PD*.93)),new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.08}));
+      borderEl.position.set(cx,.11+cH/2,cz); scene.add(borderEl);
+    }
+
+    // Straps
+    const fr=APP.inv.find(x=>x.sku===items[0].sku);
+    const sc=new THREE.Color(fr?fr.color:'#888').multiplyScalar(.55);
+    const sm=new THREE.LineBasicMaterial({color:sc,transparent:true,opacity:.5});
+    [.28,.72].forEach(t=>{
+      const y=.11+cH*t;
+      const pts=[new THREE.Vector3(p.wx+PW*.045,y,p.wz+PD*.045),new THREE.Vector3(p.wx+PW*.955,y,p.wz+PD*.045),new THREE.Vector3(p.wx+PW*.955,y,p.wz+PD*.955),new THREE.Vector3(p.wx+PW*.045,y,p.wz+PD*.955),new THREE.Vector3(p.wx+PW*.045,y,p.wz+PD*.045)];
+      scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),sm));
+    });
+    if(p.h>150*.0254){
+      const wm2=new THREE.MeshBasicMaterial({color:0xe85d5d,transparent:true,opacity:.5,side:THREE.DoubleSide});
+      const cap=new THREE.Mesh(new THREE.PlaneGeometry(PW*.88,PD*.88),wm2);
+      cap.rotation.x=-Math.PI/2; cap.position.set(cx,.11+cH+.005,cz); scene.add(cap);
+    }
+  });
+
+  // Labels
+  const arrM=new THREE.LineBasicMaterial({color:0x3ecf8e});
+  const az=WH_D+.8;
+  scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(WH_W/2-.9,.05,az),new THREE.Vector3(WH_W/2,.05,az+1.3),new THREE.Vector3(WH_W/2+.9,.05,az)]),arrM));
+  [mkSpr('ENTRANCE',{c:'#3ecf8e',sz:24,w:240})].forEach(s=>{s.position.set(WH_W/2,.4,WH_D+2.8);scene.add(s);});
+  for(let b=0;b<N_BAYS;b++){const s=mkSpr('Bay '+(b+1),{c:'#404557',sz:16,w:130});s.position.set(WALL_M+b*(BAY_W+BAY_GAP)+BAY_W/2,.03,WH_D+.35);scene.add(s);}
+  [mkSpr('FRONT ROW',{c:'#404557',sz:16,w:170}),mkSpr('BACK ROW',{c:'#404557',sz:16,w:170})].forEach((s,i)=>{s.position.set(-.3,.03,i===0?WALL_M+BAY_D/2:WALL_M+BAY_D+ROW_AISLE+BAY_D/2);scene.add(s);});
+
+  // Build legend
+  document.getElementById('leg3d').innerHTML=`
+    <div class="legi"><div class="legdot" style="background:var(--blue)"></div>Zone A — High Turnover</div>
+    <div class="legi"><div class="legdot" style="background:var(--teal)"></div>Zone B — Mid Turnover</div>
+    <div class="legi"><div class="legdot" style="background:var(--amber)"></div>Zone C — Low Turnover</div>
+    <div class="legi"><div class="legdot" style="background:#e85d9a"></div>Zone D — Heavy / Large</div>
+    <div class="legi" style="margin-top:5px;color:var(--txt3)"><div class="legdot" style="background:var(--purple)"></div>MIX pallet</div>
+  `;
+
+  raycaster=new THREE.Raycaster(); mouse3=new THREE.Vector2();
+
+  canvas.addEventListener('mousedown',e=>{dragging=true;rDrag=e.button===2;lmx=e.clientX;lmy=e.clientY;},{passive:true});
+  canvas.addEventListener('contextmenu',e=>e.preventDefault());
+  window.addEventListener('mouseup',()=>dragging=false);
+  canvas.addEventListener('mousemove',e=>{
+    if(dragging){
+      const dx=e.clientX-lmx,dy=e.clientY-lmy;
+      if(rDrag){panX-=dx*.018;panY+=dy*.018;} else{theta-=dx*.007;phi=Math.max(.08,Math.min(1.52,phi-dy*.005));}
+      lmx=e.clientX;lmy=e.clientY; updateCam();
+    }
+    const rect=canvas.getBoundingClientRect();
+    mouse3.x=((e.clientX-rect.left)/rect.width)*2-1;
+    mouse3.y=-((e.clientY-rect.top)/rect.height)*2+1;
+    raycaster.setFromCamera(mouse3,camera);
+    const hits=raycaster.intersectObjects(pMeshes);
+    const tip=document.getElementById('tip3d');
+    if(hits.length){
+      const {pi,items}=hits[0].object.userData;
+      const pal=APP.pallets[pi];
+      const sl=APP.palSlot[pal.id];
+      const isMix=items.length>1;
+      tip.style.display='block';
+      const left=Math.min(e.clientX-rect.left+14,rect.width-270);
+      const top=Math.max(e.clientY-rect.top-14,10);
+      tip.style.left=left+'px'; tip.style.top=top+'px';
+      let h=`<div class="th">Pallet #${pal.id} <span style="font-size:9px;color:${isMix?'var(--purple)':'var(--teal)'}">${isMix?'● MIX':'● SINGLE'}</span></div>`;
+      if(sl) h+=`<div class="tr" style="color:${ZCSS[sl.zone]}">Zone ${sl.zone} · ${sl.slotId} · ${sl.row} Bay ${sl.bay}</div>`;
+      h+=`<div class="tr"><b>${pal.cuft_used.toFixed(1)}</b>/54 CUFT</div>`;
+      h+=`<div style="margin-top:4px;border-top:1px solid var(--bdr);padding-top:4px">`;
+      pal.items.forEach(it=>{const r=APP.inv.find(x=>x.sku===it.sku);h+=`<div class="tr"><b style="color:${r?r.color:'#888'}">${it.sku}</b> — ${it.ctns}ctns (${it.cuft.toFixed(1)}ft³)</div>`;});
+      h+='</div>'; tip.innerHTML=h;
+    } else tip.style.display='none';
+  },{passive:true});
+  canvas.addEventListener('wheel',e=>{orR=Math.max(1.5,Math.min(70,orR+e.deltaY*.022));updateCam();e.preventDefault();},{passive:false});
+
+  function animate(){animId=requestAnimationFrame(animate);renderer.render(scene,camera);}
+  animate();
+}
+
+function mkSpr(text,{c='#888',sz=20,w=200}={}){
+  const cv=document.createElement('canvas');cv.width=w;cv.height=48;
+  const ctx=cv.getContext('2d');ctx.font=sz+'px monospace';ctx.fillStyle=c;ctx.textAlign='center';ctx.fillText(text,w/2,34);
+  const mat=new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthTest:false});
+  const s=new THREE.Sprite(mat);s.scale.set(w/65,.74,1);return s;
+}
+function updateCam(){
+  if(!camera) return;
+  const cx=WH_W/2,cz=WH_D/2;
+  camera.position.set(cx+panX+orR*Math.sin(phi)*Math.sin(theta),panY+orR*Math.cos(phi),cz+orR*Math.sin(phi)*Math.cos(theta));
+  camera.lookAt(cx+panX,panY,cz);
+}
+function resetCam(){theta=.55;phi=.9;orR=Math.max(WH_W,WH_D)*1.5;panX=0;panY=2.5;updateCam();}
+
+// ════════════════════════════════════════════════════════════
+// 2D TOP VIEW
+// ════════════════════════════════════════════════════════════
+function render2D(){
+  const canvas=document.getElementById('c2d');
+  const W=canvas.parentElement.offsetWidth||800, H=canvas.parentElement.offsetHeight||600;
+  canvas.width=W; canvas.height=H;
+  const SCALE=Math.min((W-90)/WH_W,(H-70)/WH_D);
+  const OX=(W-WH_W*SCALE)/2, OY=28;
+  const ctx=canvas.getContext('2d');
+  ctx.clearRect(0,0,W,H); ctx.fillStyle='#0c0d10'; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#111316'; ctx.fillRect(OX,OY,WH_W*SCALE,WH_D*SCALE);
+  ctx.strokeStyle='#21242e'; ctx.lineWidth=1.2; ctx.strokeRect(OX,OY,WH_W*SCALE,WH_D*SCALE);
+
+  const aY0=(WALL_M+BAY_D)*SCALE, aH=ROW_AISLE*SCALE;
+  ctx.fillStyle='#161921'; ctx.fillRect(OX,OY+aY0,WH_W*SCALE,aH);
+  ctx.strokeStyle='rgba(212,160,23,.35)'; ctx.lineWidth=1; ctx.strokeRect(OX+1,OY+aY0+3,WH_W*SCALE-2,aH-6);
+  ctx.fillStyle='rgba(212,160,23,.45)'; ctx.font='bold 9px monospace'; ctx.fillText('MAIN AISLE',OX+WH_W*SCALE/2-28,OY+aY0+aH/2+3);
+
+  for(let b=1;b<N_BAYS;b++){const bx=(WALL_M+b*(BAY_W+BAY_GAP)-BAY_GAP/2)*SCALE;ctx.strokeStyle='#1e2230';ctx.lineWidth=.5;ctx.beginPath();ctx.moveTo(OX+bx,OY);ctx.lineTo(OX+bx,OY+WH_D*SCALE);ctx.stroke();}
+
+  for(let row=0;row<2;row++) for(let bay=0;bay<N_BAYS;bay++){
+    const zid=bayZone(row,bay);const xb=(WALL_M+bay*(BAY_W+BAY_GAP))*SCALE;const zb=(row===1?WALL_M:WALL_M+BAY_D+ROW_AISLE)*SCALE;
+    ctx.globalAlpha=.07;ctx.fillStyle=ZCSS[zid];ctx.fillRect(OX+xb,OY+zb,BAY_W*SCALE,BAY_D*SCALE);
+    ctx.globalAlpha=1;ctx.fillStyle=ZCSS[zid];ctx.font=`bold ${Math.max(8,Math.round(BAY_W*SCALE*.09))}px monospace`;ctx.fillText(zid,OX+xb+3,OY+zb+10);
+  }
+
+  APP.allSlots.forEach(slot=>{
+    const sx=(WALL_M+slot.bay*(BAY_W+BAY_GAP)+slot.px*PW)*SCALE;const sz=((slot.row===1?WALL_M:WALL_M+BAY_D+ROW_AISLE)+slot.pz*PD)*SCALE;
+    ctx.strokeStyle='#1e2230';ctx.lineWidth=.4;ctx.strokeRect(OX+sx+1,OY+sz+1,PW*SCALE-2,PD*SCALE-2);
+  });
+
+  APP.placed.forEach(p=>{
+    const sx=p.wx*SCALE,sz=p.wz*SCALE,pw=PW*SCALE,pd2=PD*SCALE;
+    const items=p.pal.items;
+    if(items.length===1){
+      const r=APP.inv.find(x=>x.sku===items[0].sku);const col=r?r.color:'#888';
+      ctx.fillStyle=col+'28';ctx.fillRect(OX+sx+1,OY+sz+1,pw-2,pd2-2);
+      ctx.strokeStyle=col;ctx.lineWidth=1.2;ctx.strokeRect(OX+sx+1,OY+sz+1,pw-2,pd2-2);
+      if(pw>14&&pd2>10){ctx.fillStyle=col;ctx.font=`${Math.max(6,Math.min(8,pd2*.22))}px monospace`;ctx.fillText(items[0].sku.slice(0,7),OX+sx+2,OY+sz+pd2*.58);}
+    } else {
+      const nI=items.length;
+      items.forEach((it,ii)=>{
+        const r=APP.inv.find(x=>x.sku===it.sku);const col=r?r.color:'#888';
+        const bh=pd2/nI,by=OY+sz+ii*bh;
+        ctx.fillStyle=col+'2a';ctx.fillRect(OX+sx+1,by+.5,pw-2,bh-1);
+        if(pw>12&&bh>6){ctx.fillStyle=col;ctx.font=`${Math.max(5,Math.min(7,bh*.42))}px monospace`;ctx.fillText(it.sku.slice(0,6),OX+sx+2,by+bh*.62);}
+      });
+      ctx.strokeStyle='rgba(167,139,250,.6)';ctx.lineWidth=1;ctx.strokeRect(OX+sx+1,OY+sz+1,pw-2,pd2-2);
+    }
+  });
+
+  ctx.fillStyle='#404557';ctx.font='bold 9px monospace';
+  ctx.fillText('FRONT ROW',OX+3,OY+WALL_M*SCALE*.5);
+  ctx.fillText('BACK ROW',OX+3,OY+(WALL_M+BAY_D+ROW_AISLE+WALL_M*.3)*SCALE);
+  for(let b=0;b<N_BAYS;b++){const bxc=(WALL_M+b*(BAY_W+BAY_GAP)+BAY_W/2)*SCALE;ctx.fillStyle='#404557';ctx.font='8px monospace';ctx.fillText('Bay '+(b+1),OX+bxc-12,OY+WH_D*SCALE+12);}
+
+  const seen={};APP.inv.forEach(r=>{if(!seen[r.sku])seen[r.sku]=r.color;});
+  let ly=OY,lx=OX+WH_W*SCALE+7;
+  Object.entries(seen).forEach(([s,col])=>{if(ly>H-14)return;ctx.fillStyle=col;ctx.fillRect(lx,ly,6,6);ctx.fillStyle='#7c8394';ctx.font='7px monospace';ctx.fillText(s.slice(0,15),lx+8,ly+6);ly+=9;});
+}
+
+// ════════════════════════════════════════════════════════════
+// WORKER GUIDE — SKU LOOKUP
+// ════════════════════════════════════════════════════════════
+function buildLookupTable(filter=''){
+  if(!hasData) return;
+  const q=filter.toLowerCase().trim();
+  const skus=Object.keys(APP.skuLoc).filter(s=>{
+    if(!q) return true;
+    return s.toLowerCase().includes(q)||(APP.skuInfo[s]?.name||'').toLowerCase().includes(q);
+  }).sort();
+  document.getElementById('rc-sku').textContent=skus.length+' SKUs';
+  document.getElementById('lt-body').innerHTML=skus.map(sku=>{
+    const info=APP.skuInfo[sku]||{};
+    const locs=APP.skuLoc[sku]||[];
+    const color=APP.skuColor[sku]||'#888';
+    const zone=locs[0]?.zone||'?';
+    const totalCtns=locs.reduce((a,c)=>a+c.ctns,0);
+    const locChips=locs.map(l=>`<span class="lchip" style="background:${ZBGD[l.zone]};color:${ZCSS[l.zone]}" onclick="showPalMod(${l.pallet_id})" title="Pallet #${l.pallet_id}">#${l.pallet_id} ${l.slot}</span>`).join('');
+    return `<div class="lt-row" onclick="showSKUMod('${sku}')">
+      <div class="lt-sku"><span class="spip" style="background:${color}"></span>${sku}</div>
+      <div class="lt-nm">${info.name||''}</div>
+      <div class="lt-qty">${info.onhand||0}</div>
+      <div class="lt-loc">${locChips}</div>
+      <div class="lt-ctns">${totalCtns}ctns</div>
+      <div><span class="zbadge" style="background:${ZBGD[zone]};color:${ZCSS[zone]}">Zone ${zone}</span></div>
+    </div>`;
+  }).join('');
+}
+function filterLookup(){buildLookupTable(document.getElementById('srch-sku').value);}
+
+// ════════════════════════════════════════════════════════════
+// WORKER GUIDE — FLOOR MAP
+// ════════════════════════════════════════════════════════════
+const slotZones={A:'#1e3a5f',B:'#14432e',C:'#3d2e0a',D:'#3d1024'};
+const slotBrd={A:'#2d5a9a',B:'#1e6b47',C:'#6b4c0e',D:'#6b1a3e'};
+
+function buildFloorMap(){
+  if(!hasData) return;
+  const slotToPal={};
+  Object.entries(APP.palSlot).forEach(([pid,sl])=>slotToPal[sl.slotId]=parseInt(pid));
+  const el=document.getElementById('fmgrid');
+  let html='';
+
+  [{row:1,label:'FRONT ROW',sub:'near entrance'},{row:0,label:'BACK ROW',sub:'far from entrance'}].forEach((ri,idx)=>{
+    if(idx===0) html+=`<div style="text-align:center;padding:6px;font-size:14px;font-weight:700;color:var(--teal);font-family:var(--mono);letter-spacing:.12em">↑ ENTRANCE / LOADING DOCK ↑</div>`;
+    html+=`<div class="fm-row"><div class="fm-rlbl">${ri.label}<br><span style="font-size:8px;opacity:.6">${ri.sub}</span></div><div class="fm-bays">`;
+
+    for(let bay=0;bay<5;bay++){
+      const zone=ri.row===1&&bay<=1?'A':ri.row===1&&bay>=2?'B':'C';
+      html+=`<div class="fm-bay" style="background:${slotZones[zone]};border-color:${slotBrd[zone]}"><div class="fm-bay-hd" style="background:${slotBrd[zone]};color:${ZCSS[zone]}">Bay ${bay+1} · ${zone}</div><div class="fm-slots">`;
+
+      const rc=ri.row===1?'F':'B';
+      for(let s=1;s<=4;s++){
+        const sid=`${rc}${bay+1}-${s}`;
+        const palId=slotToPal[sid];
+        const pal=palId?APP.pallets.find(p=>p.id===palId):null;
+        if(pal){
+          const isMix=pal.items.length>1;
+          const cuftPct=Math.min(100,Math.round(pal.cuft_used/54*100));
+          const bars=pal.items.map(it=>{const w=Math.max(6,Math.round(it.cuft/pal.cuft_used*100));return `<div class="fm-bar" style="flex:${w};background:${APP.skuColor[it.sku]||'#888'}"></div>`;}).join('');
+          const lbl=isMix?`MIX · ${pal.items.length} SKUs`:pal.items[0].sku;
+          const lc=isMix?'var(--purple)':(APP.skuColor[pal.items[0].sku]||'#888');
+          html+=`<div class="fm-slot" style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)" onclick="showPalMod(${palId})">
+            <div class="fm-sid">${sid}</div><div class="fm-pid">#${palId}</div>
+            <div class="fm-bars">${bars}</div>
+            <div class="fm-lbl" style="color:${lc}">${lbl}</div>
+            <div class="fm-pct">${cuftPct}% full</div></div>`;
+        } else {
+          html+=`<div class="fm-slot fm-empty"><div class="fm-sid">${sid}</div><div style="font-size:12px;color:rgba(255,255,255,.2);margin-top:18px;text-align:center;font-family:var(--mono);letter-spacing:.08em">EMPTY</div></div>`;
+        }
+      }
+      html+=`</div></div>`;
+    }
+    html+=`</div></div>`;
+    if(idx===0) html+=`<div class="fm-aisle">— — — MAIN AISLE (8 ft clearance) — — —</div>`;
+  });
+
+  el.innerHTML=html;
+
+
+}
+
+// ════════════════════════════════════════════════════════════
+// WORKER GUIDE — PALLET CARDS
+// ════════════════════════════════════════════════════════════
+function buildPalletCards(filter=''){
+  if(!hasData) return;
+  const q=filter.toLowerCase().trim();
+  const filtered=APP.pallets.filter(p=>{
+    if(!q) return true;
+    const sl=APP.palSlot[p.id];
+    return p.items.some(it=>it.sku.toLowerCase().includes(q))||(sl&&sl.slotId.toLowerCase().includes(q));
+  });
+  document.getElementById('rc-pal').textContent=filtered.length+' pallets';
+  document.getElementById('pcard-grid').innerHTML=filtered.map(p=>{
+    const sl=APP.palSlot[p.id]; const isMix=p.items.length>1;
+    const zone=sl?.zone||'?';
+    const rows=p.items.map(it=>{const info=APP.skuInfo[it.sku]||{};const col=APP.skuColor[it.sku]||'#888';
+      return `<div class="pc-srow"><div class="pc-dot" style="background:${col}"></div><div class="pc-sid">${it.sku}</div><div class="pc-snm">${(info.name||'').slice(0,30)}</div><div class="pc-sc">${it.ctns}ctns</div></div>`;}).join('');
+    const barSegs=p.items.map(it=>{const w=Math.max(2,Math.round(it.cuft/p.cuft_used*100));return `<div class="pc-bseg" style="width:${w}%;background:${APP.skuColor[it.sku]||'#888'}"></div>`;}).join('');
+    return `<div class="pc" onclick="showPalMod(${p.id})">
+      <div class="pc-hd"><div class="pc-num">PAL #${p.id}</div>${sl?`<div class="pc-loc" style="background:${ZBGD[zone]};color:${ZCSS[zone]}">${sl.slotId}</div>`:''}${isMix?'<div class="pc-mix">MIX</div>':''}<div class="pc-cuft">${p.cuft_used.toFixed(1)}ft³</div></div>
+      <div class="pc-body">${rows}</div><div class="pc-bar">${barSegs}</div></div>`;
+  }).join('');
+}
+function filterCards(){buildPalletCards(document.getElementById('srch-pal').value);}
+
+// ════════════════════════════════════════════════════════════
+// MODALS
+// ════════════════════════════════════════════════════════════
+function showPalMod(palId){
+  const p=APP.pallets.find(x=>x.id===palId); if(!p) return;
+  const sl=APP.palSlot[palId]; const zone=sl?.zone||'?';
+  document.getElementById('mtitle').innerHTML=`Pallet #${palId} <span style="font-size:11px;padding:3px 8px;border-radius:3px;background:${ZBGD[zone]};color:${ZCSS[zone]};font-family:var(--mono);font-weight:700">${sl?.slotId||''} · Zone ${zone}</span>`;
+  let b=`<div style="font-size:11px;color:var(--txt2);margin-bottom:10px;font-family:var(--mono)">${p.cuft_used.toFixed(2)}/54 CUFT · ${p.items.length} SKU${p.items.length>1?'s':''}</div>`;
+  if(sl) b+=`<div style="background:var(--bg3);border-radius:5px;padding:8px 10px;margin-bottom:10px;font-size:10px;font-family:var(--mono);line-height:1.9;color:var(--txt2)"><b style="color:var(--txt)">Location:</b> ${sl.row} Row · Bay ${sl.bay} · Slot ${sl.slotId}<br><b style="color:var(--txt)">Zone:</b> <span style="color:${ZCSS[zone]}">${zone} — ${{A:'High Turnover (Front Bay 1–2)',B:'Mid Turnover (Front Bay 3–5)',C:'Low Turnover (Back Row)',D:'Heavy/Large Items'}[zone]}</span></div>`;
+  p.items.forEach(it=>{const info=APP.skuInfo[it.sku]||{};const col=APP.skuColor[it.sku]||'#888';const pct=Math.round(it.cuft/p.cuft_used*100);
+    b+=`<div class="mrow"><div style="width:10px;height:10px;border-radius:50%;background:${col};flex-shrink:0"></div><div style="flex:1"><div style="font-family:var(--mono);font-size:11px;font-weight:700;color:${col}">${it.sku}</div><div style="font-size:10px;color:var(--txt2)">${(info.name||'').slice(0,44)}</div></div><div style="text-align:right;font-family:var(--mono);font-size:10px"><div style="font-weight:700;color:var(--txt)">${it.ctns} ctns</div><div style="color:var(--txt3)">${it.cuft.toFixed(1)}ft³ (${pct}%)</div></div></div>`;});
+  document.getElementById('mbody').innerHTML=b; document.getElementById('modal-bg').classList.add('show');
+}
+function showSKUMod(sku){
+  const info=APP.skuInfo[sku]||{}; const locs=APP.skuLoc[sku]||[]; const color=APP.skuColor[sku]||'#888';
+  document.getElementById('mtitle').innerHTML=`<span style="color:${color}">${sku}</span>`;
+  let b=`<div style="font-size:11px;color:var(--txt2);margin-bottom:10px">${info.name}</div><div style="background:var(--bg3);border-radius:5px;padding:8px 10px;margin-bottom:10px;font-size:10px;font-family:var(--mono);line-height:1.9;color:var(--txt2)"><b style="color:var(--txt)">On Hand:</b> ${info.onhand} units<br><b style="color:var(--txt)">Found on ${locs.length} pallet${locs.length!==1?'s':''}:</b></div>`;
+  locs.forEach(l=>{const pal=APP.pallets.find(p=>p.id===l.pallet_id);const isMix=pal&&pal.items.length>1;
+    b+=`<div class="mrow" onclick="showPalMod(${l.pallet_id})" style="cursor:pointer"><div style="background:${ZBGD[l.zone]};color:${ZCSS[l.zone]};padding:4px 9px;border-radius:3px;font-family:var(--mono);font-weight:700;font-size:11px;min-width:65px;text-align:center">${l.slot}</div><div style="flex:1;font-family:var(--mono);font-size:10px"><div><b style="color:var(--txt)">Pallet #${l.pallet_id}</b>${isMix?' <span style="color:var(--purple);font-size:8px">MIX</span>':''}</div><div style="color:var(--txt3)">${l.row} Row · Bay ${l.bay} · Zone ${l.zone}</div></div><div style="font-family:var(--mono);font-size:10px;text-align:right"><div style="font-weight:700;color:var(--txt)">${l.ctns} ctns</div><div style="color:var(--txt3)">${l.cuft.toFixed(1)}ft³</div></div></div>`;});
+  document.getElementById('mbody').innerHTML=b; document.getElementById('modal-bg').classList.add('show');
+}
+function closeMod(e){if(!e||e.target===document.getElementById('modal-bg')) document.getElementById('modal-bg').classList.remove('show');}
+document.addEventListener('keydown',e=>{if(e.key==='Escape') closeMod();});
+
+// ════════════════════════════════════════════════════════════
+// DRAG & DROP on SPLASH
+// ════════════════════════════════════════════════════════════
+const splashBox=document.getElementById('splash-box');
+splashBox.addEventListener('dragover',e=>{e.preventDefault();splashBox.classList.add('drag');});
+splashBox.addEventListener('dragleave',()=>splashBox.classList.remove('drag'));
+splashBox.addEventListener('drop',e=>{
+  e.preventDefault(); splashBox.classList.remove('drag');
+  const file=e.dataTransfer.files[0];
+  if(file) handleImport({files:[file],value:''});
+});
+
+// ════════════════════════════════════════════════════════════
+// UI HELPERS
+// ════════════════════════════════════════════════════════════
+function hideSplash(){document.getElementById('splash').style.display='none';}
+function showLoading(msg){document.getElementById('loading-msg').textContent=msg;document.getElementById('loading').classList.add('show');}
+function hideLoading(){document.getElementById('loading').classList.remove('show');}
+
+window.addEventListener('resize',()=>{
+  if(!renderer||!camera) return;
+  const cv=document.getElementById('c3d');const W=cv.parentElement.offsetWidth,H=cv.parentElement.offsetHeight;
+  if(W>0&&H>0){renderer.setSize(W,H);camera.aspect=W/H;camera.updateProjectionMatrix();}
+  if(cur3D==='2d') render2D();
+});
+</script>
+</body>
+</html>
